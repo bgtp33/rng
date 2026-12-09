@@ -134,7 +134,7 @@ function mark(){const p=chunks[ci]?chunks[ci].p:-1;for(const el of $('body').chi
 function speak(){
   if(ci>=chunks.length){stop();return}
   const my=gen,u=new SpeechSynthesisUtterance(chunks[ci].t);const v=synth.getVoices().find(x=>x.name===$('voice').value);if(v){u.voice=v;u.lang=v.lang}u.rate=+$('rate').value;
-  u.onend=()=>{if(my!==gen||paused)return;ci++;mark();speak()};u.onerror=e=>{if(my!==gen||e.error==='interrupted'||e.error==='canceled')return;ci++;speak()};
+  u.onend=()=>{if(my!==gen||paused)return;ci++;mark();speak()};u.onerror=e=>{if(my!==gen||e.error==='interrupted'||e.error==='canceled')return;const at=ci;stop();ci=at;say(e.error==='not-allowed'?'Tap Read aloud again to start.':'Reading stopped ('+e.error+'). Tap a paragraph to continue.')};
   synth.speak(u);
 }
 function start(i){if(!synth){say('Read aloud isn’t supported in this browser.');return}gen++;synth.cancel();ci=i;playing=true;paused=false;$('bar').classList.add('show');mark();speak()}
