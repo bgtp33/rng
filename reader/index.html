@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Page Reader</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#00463c">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--coral:#ffb3a6;--bg:light-dark(#fff,#0c1714);--ink:light-dark(#14211d,#e8efe9);--mute:light-dark(#5b6b65,#9db0a8);--hi:light-dark(#e6f5c8,#1e3d2f);--soft:light-dark(#f1f5f2,#15231f)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1{font:700 clamp(30px,8vw,42px)/1.05 'Inter Tight',Inter,sans-serif;margin:0}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #ff6f59;outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.wrap{max-width:720px;margin:0 auto}
+.top{background:var(--g);color:#fff;padding:20px max(5vw,16px) 20px}
+.top p{margin:6px 0 14px;color:var(--lime);font-size:15px}
+.in{display:flex;gap:8px}
+#url{flex:1;min-height:48px;border:0;border-radius:12px;padding:0 14px;font-size:16px;background:#fff;color:#14211d}
+.btn{min-height:48px;border-radius:12px;border:0;padding:0 16px;font-weight:600;background:var(--lime);color:var(--g);white-space:nowrap}
+.ghost{background:transparent;border:1px solid rgba(230,245,200,.5);color:var(--lime)}
+#msg{margin:10px 0 0;font-size:14px;color:var(--coral)}#msg:empty{display:none}
+main{padding:18px max(5vw,16px) 220px}
+#title{font:700 24px/1.2 'Inter Tight',Inter,sans-serif;margin:0 0 4px}
+#meta{font-size:13px;color:var(--mute);margin:0 0 14px}
+.acts{display:flex;gap:10px;margin:0 0 16px}
+.acts .btn{flex:1;background:var(--g);color:#fff}
+#body p{margin:0 -12px 2px;padding:8px 12px;border-radius:10px;cursor:pointer}
+#body p.h{font:600 19px/1.3 'Inter Tight',Inter,sans-serif;margin-top:14px}
+#body p.on{background:var(--hi)}
+#body p.done{color:var(--mute)}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--g);color:#fff;padding:10px max(4vw,14px) calc(12px + env(safe-area-inset-bottom));display:none}
+.bar.show{display:block}
+.r1{display:flex;align-items:center;gap:12px}
+#play{width:54px;height:54px;border-radius:50%;border:0;background:var(--lime);color:var(--g);font-size:20px;flex:none}
+.where{flex:1;font-size:14px;line-height:1.3;color:var(--lime)}
+#stop{width:44px;height:44px;border-radius:12px;border:1px solid rgba(230,245,200,.45);background:transparent;color:#fff;flex:none}
+.r2{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+select{min-height:44px;border-radius:999px;border:1px solid rgba(230,245,200,.45);background:transparent;color:#fff;padding:0 12px;font-size:16px;max-width:100%}
+select option{color:#14211d}
+.empty{color:var(--mute);font-size:15px}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <h1>Page reader</h1>
+  <p>Enter a web address. Get the article text to copy, or have it read aloud.</p>
+  <form class="in" id="f"><label for="url" class="sr">Web address</label>
+    <input id="url" type="url" inputmode="url" autocomplete="off" placeholder="https://…" required>
+    <button class="btn" type="submit" id="go">Get</button></form>
+  <div class="in" style="margin-top:8px"><button class="btn ghost" type="button" id="paste">Paste link</button></div>
+  <p id="msg" role="status"></p>
+</div></header>
+<main><div class="wrap">
+  <div id="out" hidden>
+    <h2 id="title"></h2><p id="meta"></p>
+    <div class="acts"><button class="btn" id="copy" type="button">Copy text</button><button class="btn" id="read" type="button">Read aloud</button></div>
+    <div id="body"></div>
+  </div>
+  <p class="empty" id="empty">The article's text will appear here.</p>
+</div></main>
+<div class="bar" id="bar"><div class="wrap">
+  <div class="r1"><button id="play" type="button" aria-label="Pause">❚❚</button><div class="where" id="where"></div><button id="stop" type="button" aria-label="Stop">■</button></div>
+  <div class="r2"><label class="sr" for="rate">Speed</label><select id="rate"><option>0.8</option><option selected>1</option><option>1.2</option><option>1.4</option><option>1.6</option></select>
+  <label class="sr" for="voice">Voice</label><select id="voice"></select></div>
+</div></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const S={get(k,d){try{return localStorage.getItem('pr.'+k)??d}catch(e){return d}},set(k,v){try{localStorage.setItem('pr.'+k,v)}catch(e){}}};
+let paras=[],plain='',chunks=[],ci=0,playing=false,paused=false,gen=0;
+const say=s=>{$('msg').textContent=s};
+function cleanMd(s){return s.replace(/!\[[^\]]*\]\([^)]*\)/g,'').replace(/\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/<[^>]+>/g,'').replace(/^\s{0,3}[>*+-]\s+/,'').replace(/\*\*|__|`/g,'').replace(/(^|\W)[*_]([^*_\n]+)[*_](?=\W|$)/g,'$1$2').replace(/^\|.*\|$/,s=>s.split('|').map(x=>x.trim()).filter(x=>x&&!/^:?-+:?$/.test(x)).join(' — ')).trim()}
+function fromJina(t){
+  const title=(t.match(/^Title:\s*(.*)$/m)||[])[1]||'';
+  const i=t.indexOf('Markdown Content:');let md=(i>=0?t.slice(i+17):t).replace(/```[\s\S]*?```/g,'');
+  const out=[];md.replace(/\r/g,'').split(/\n\s*\n/).forEach(b=>{
+    const lines=b.split('\n').map(x=>x.trim()).filter(Boolean);if(!lines.length)return;
+    if(lines.every(l=>/^\|/.test(l))){lines.forEach(l=>{const c=cleanMd(l);if(c&&!/^[—\s]*$/.test(c))out.push({t:c})});return}
+    if(lines.every(l=>/^([*+-]|\d+\.)\s/.test(l))){lines.forEach(l=>{const raw=l.replace(/^([*+-]|\d+\.)\s+/,'');if(/^\[[^\]]*\]\([^)]*\)$/.test(raw))return;const c=cleanMd(raw);if(c)out.push({t:c})});return}
+    const h=/^#{1,6}\s/.test(lines[0]);const c=cleanMd(lines.join(' ').replace(/^#{1,6}\s+/,''));
+    if(c&&!/^[=\-_*]{3,}$/.test(c))out.push({t:c,h});
+  });
+  const k=title?out.findIndex(p=>p.t===title.trim()):-1;
+  return{title,paras:k>=0&&k<out.length/3?out.slice(k+1):out};
+}
+async function jina(u,sel){const h={'X-Return-Format':'markdown'};if(sel)h['X-Target-Selector']=sel;const r=await fetch('https://r.jina.ai/'+u,{headers:h});if(!r.ok)throw new Error('reader '+r.status);return fromJina(await r.text())}
+async function viaJina(u){try{const r=await jina(u,'article');if(r.paras.length>=3)return r}catch(e){}return jina(u)}
+let readyR=null;
+function loadReadability(){return readyR||(readyR=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@mozilla/readability@0.5.0/Readability.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)}))}
+async function viaProxy(u){
+  const r=await fetch('https://api.allorigins.win/raw?url='+encodeURIComponent(u));if(!r.ok)throw new Error('proxy '+r.status);
+  const doc=new DOMParser().parseFromString(await r.text(),'text/html');const base=doc.createElement('base');base.href=u;doc.head.appendChild(base);
+  await loadReadability();const a=new Readability(doc).parse();if(!a)throw new Error('no article found');
+  const d=new DOMParser().parseFromString(a.content,'text/html');const out=[];
+  d.body.querySelectorAll('h1,h2,h3,h4,p,li,blockquote,td').forEach(el=>{if(el.closest('li')&&el.tagName!=='LI')return;const t=el.textContent.replace(/\s+/g,' ').trim();if(t)out.push({t,h:/^H/.test(el.tagName)})});
+  return{title:a.title||'',paras:out};
+}
+function render(title,u){
+  $('title').textContent=title||new URL(u).hostname;
+  const b=$('body');b.textContent='';
+  paras.forEach((p,i)=>{const el=document.createElement('p');el.textContent=p.t;if(p.h)el.className='h';el.dataset.i=i;b.appendChild(el)});
+  plain=(title?title+'\n\n':'')+paras.map(p=>p.t).join('\n\n');
+  const w=plain.split(/\s+/).filter(Boolean).length;
+  $('meta').textContent=`${new URL(u).hostname} · ${w.toLocaleString()} words · about ${Math.max(1,Math.round(w/160))} min to listen`;
+  $('out').hidden=false;$('empty').hidden=true;
+  chunks=[];paras.forEach((p,i)=>{(p.t.match(/[^.!?…]+(?:[.!?…]+["”’)\]]*)\s*|[^.!?…]+$/g)||[p.t]).reduce((acc,s)=>{if(acc.length&&(acc[acc.length-1]+s).length<220)acc[acc.length-1]+=s;else acc.push(s);return acc},[]).forEach(s=>{s=s.trim();while(s.length>260){let c=s.lastIndexOf(' ',240);if(c<60)c=240;chunks.push({p:i,t:s.slice(0,c)});s=s.slice(c).trim()}if(s)chunks.push({p:i,t:s})})});
+}
+async function get(u){
+  u=u.trim();if(!/^https?:\/\//i.test(u))u='https://'+u;
+  try{new URL(u)}catch(e){say("That doesn't look like a web address.");return}
+  stop();say('');$('go').disabled=true;$('go').textContent='…';S.set('url',u);
+  say('Getting the text…');
+  try{const pj=viaJina(u).catch(()=>null);let r=null;
+    try{r=await Promise.race([viaProxy(u),new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),20000))]);if(r.paras.length<3)r=null}catch(e){r=null}
+    if(!r)r=await pj;if(!r)throw new Error('none');
+    paras=r.paras.filter(p=>p.t.length>1);say('');if(!paras.length)throw new Error('no text');render(r.title,u);history.replaceState(null,'','?url='+encodeURIComponent(u));
+  }catch(e){say("Couldn't get text from that page. It may block readers or need a sign-in.")}
+  finally{$('go').disabled=false;$('go').textContent='Get'}
+}
+$('f').addEventListener('submit',e=>{e.preventDefault();get($('url').value)});
+$('paste').onclick=async()=>{try{const t=(await navigator.clipboard.readText()).trim();const m=t.match(/https?:\/\/\S+/);$('url').value=m?m[0]:t;if($('url').value)get($('url').value)}catch(e){say('Paste was blocked. Long-press the box and paste.');$('url').focus()}};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(plain);$('copy').textContent='Copied'}catch(e){const ta=document.createElement('textarea');ta.value=plain;document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();$('copy').textContent=ok?'Copied':'Copy failed'}setTimeout(()=>$('copy').textContent='Copy text',2000)};
+// speech
+const synth=window.speechSynthesis;
+function voices(){if(!synth)return;const vs=synth.getVoices().filter(v=>/^en/i.test(v.lang));const rank=v=>(/premium|enhanced|natural|neural|siri/i.test(v.name)?0:1)+(v.localService?0:.5);vs.sort((a,b)=>rank(a)-rank(b));const sel=$('voice'),keep=S.get('voice','');sel.innerHTML='';vs.forEach(v=>{const o=document.createElement('option');o.value=v.name;o.textContent=v.name+' ('+v.lang+')';sel.appendChild(o)});if(keep&&vs.some(v=>v.name===keep))sel.value=keep}
+if(synth){voices();synth.onvoiceschanged=voices}
+$('rate').value=S.get('rate','1');
+function mark(){const p=chunks[ci]?chunks[ci].p:-1;for(const el of $('body').children){const i=+el.dataset.i;el.classList.toggle('on',i===p);el.classList.toggle('done',i<p)}const el=$('body').children[p];if(el)el.scrollIntoView({block:'center',behavior:'smooth'});$('where').textContent=`Paragraph ${p+1} of ${paras.length}`;$('play').textContent=paused?'▶':'❚❚'}
+function speak(){
+  if(ci>=chunks.length){stop();return}
+  const my=gen,u=new SpeechSynthesisUtterance(chunks[ci].t);const v=synth.getVoices().find(x=>x.name===$('voice').value);if(v){u.voice=v;u.lang=v.lang}u.rate=+$('rate').value;
+  u.onend=()=>{if(my!==gen||paused)return;ci++;mark();speak()};u.onerror=e=>{if(my!==gen||e.error==='interrupted'||e.error==='canceled')return;ci++;speak()};
+  synth.speak(u);
+}
+function start(i){if(!synth){say('Read aloud isn’t supported in this browser.');return}gen++;synth.cancel();ci=i;playing=true;paused=false;$('bar').classList.add('show');mark();speak()}
+function stop(){gen++;if(synth)synth.cancel();playing=false;paused=false;$('bar').classList.remove('show');for(const el of $('body').children)el.classList.remove('on','done')}
+$('read').onclick=()=>start(0);
+$('stop').onclick=stop;
+$('play').onclick=()=>{if(!playing)return start(ci);if(paused){paused=false;gen++;synth.cancel();mark();speak()}else{paused=true;gen++;synth.cancel();mark()}};
+$('body').addEventListener('click',e=>{const el=e.target.closest('p[data-i]');if(!el)return;const i=chunks.findIndex(c=>c.p===+el.dataset.i);if(i>=0)start(i)});
+$('rate').onchange=()=>{S.set('rate',$('rate').value);if(playing&&!paused)start(ci)};
+$('voice').onchange=()=>{S.set('voice',$('voice').value);if(playing&&!paused)start(ci)};
+loadReadability().catch(()=>{});
+const q=new URLSearchParams(location.search).get('url');
+if(q){$('url').value=q;get(q)}else $('url').value=S.get('url','');
+}
+</script>
+</body>
+</html>
